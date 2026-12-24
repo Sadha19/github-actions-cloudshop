@@ -107,6 +107,7 @@ jobs:
       - name: Build image
         uses: docker/build-push-action@v6
         with:
+          build-args: CACHE_BUST=${{ github.run_id }}
           context: ${{ matrix.service }}
           load: true
           push: false
@@ -117,6 +118,7 @@ jobs:
       - name: Trivy image scan (report)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
+          build-args: CACHE_BUST=${{ github.run_id }}
           image-ref: cloudshop-${{ matrix.service }}:${{ steps.meta.outputs.tag }}
           format: json
           output: trivy-${{ matrix.service }}.json
@@ -127,6 +129,7 @@ jobs:
       - name: Trivy image scan (gate)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
+          build-args: CACHE_BUST=${{ github.run_id }}
           image-ref: cloudshop-${{ matrix.service }}:${{ steps.meta.outputs.tag }}
           format: table
           severity: HIGH,CRITICAL
@@ -167,6 +170,7 @@ jobs:
         - name: Build and push Docker image to Amazon ECR
           uses: docker/build-push-action@v6
           with:
+            build-args: CACHE_BUST=${{ github.run_id }}
             context: ${{ matrix.service }}
             push: true
             tags: ${{ steps.meta.outputs.repository_url }}:/cloudshop-${{ matrix.service }}:${{ needs.build-and-scan.outputs.image-tag }}
