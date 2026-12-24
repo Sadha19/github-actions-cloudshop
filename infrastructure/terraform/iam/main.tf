@@ -35,7 +35,7 @@ data "aws_iam_policy_document" "github_oidc_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:aud"
-      values   = ["repo:${var.github_owner}/${var.github_repo}:*"]
+      values   = ["sts.amazonaws.com"]
     }
     condition {
       test     = "StringEquals"
