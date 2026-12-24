@@ -170,6 +170,6 @@ jobs:
             context: ${{ matrix.service }}
             push: true
             tags: ${{ steps.meta.outputs.repository_url }}:/cloudshop-${{ matrix.service }}:${{ needs.build-and-scan.outputs.image-tag }}
-            cache-from: type=gha,scope=${{ matrix.service }) 
+            cache-from: type=gha,scope=${{ matrix.service }}
 
  
