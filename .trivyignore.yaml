@@ -1,0 +1,24 @@
+misconfigurations:
+  - id: AVD-AWS-0132
+    paths:
+      - infrastructure/terraform/bootstrap/main.tf
+    statement: State bucket uses SSE-S3 (AES256) with versioning and public access block. CMK is a later improvement.
+    expired_at: 2027-03-31
+
+  - id: AVD-AWS-0040
+    paths:
+      - terraform-aws-modules/eks/aws/main.tf
+    statement: Public API endpoint is needed for CI/demo access; restricted to one /32. Move to private endpoint plus in-VPC runner in the hardening phase.
+    expired_at: 2027-03-31
+
+  - id: AVD-AWS-0041
+    paths:
+      - terraform-aws-modules/eks/aws/main.tf
+    statement: Public CIDR is a single /32 (operator IP). Cluster is created and destroyed per session.
+    expired_at: 2027-03-31
+
+  - id: AVD-AWS-0104
+    paths:
+      - terraform-aws-modules/eks/aws/node_groups.tf
+    statement: Nodes need outbound access for image pulls and AWS APIs. Restrict with VPC endpoints later.
+    expired_at: 2027-03-31

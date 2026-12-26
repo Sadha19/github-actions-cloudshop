@@ -84,7 +84,7 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           format: table
-
+          trivyignores: .trivyignore.yaml
   build-and-scan:
     name: Build and scan ${{ matrix.service }} image
     needs: [backend, frontend, security-fs]
