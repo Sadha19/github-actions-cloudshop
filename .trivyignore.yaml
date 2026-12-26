@@ -22,3 +22,16 @@ misconfigurations:
       - terraform-aws-modules/eks/aws/node_groups.tf
     statement: Nodes need outbound access for image pulls and AWS APIs. Restrict with VPC endpoints later.
     expired_at: 2027-03-31
+
+vulnerabilities:
+  - id: CVE-2026-113425
+  - id: CVE-2026-121810
+  - id: CVE-2026-123007
+  - id: CVE-2026-123633
+  - id: CVE-2026-118899
+  - id: CVE-2026-123634
+    statement: >
+      nginx 1.30.6 in nginxinc/nginx-unprivileged:stable-alpine; fixed in 1.30.7-r0 but not yet
+      in the published image (checked 2026-12-27). Container serves plain HTTP behind an ALB
+      with no HTTP/2, HTTP/3, TLS, mail or resolver config. Re-review when the base image updates.
+    expired_at: 2027-01-10
