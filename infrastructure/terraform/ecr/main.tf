@@ -6,6 +6,14 @@ terraform {
       version = ">= 5.0, < 7.0"
     }
   }
+
+  backend "s3" {
+    bucket         = "cloudshop-tfstate-925931509084"
+    key            = "ecr/terraform.tfstate"
+    region         = "ap-south-1"
+    encrypt        = true
+    use_lockfile     = true
+  }
 }
 
 provider "aws" {
