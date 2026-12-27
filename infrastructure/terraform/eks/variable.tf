@@ -15,6 +15,6 @@ variable "cluster_version" {
 
 variable "api_allowed_cidrs" {
   type        = list(string)
-  default     = ["1.38.110.220/32"]
+  default     = ["0.0.0.0/0"]
 }
 
