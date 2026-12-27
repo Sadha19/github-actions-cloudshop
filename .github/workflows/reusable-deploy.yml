@@ -1,0 +1,122 @@
+name: Reusable deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      ref:
+        type: string
+        required: true
+      replicas:
+        type: number
+        default: 1
+    secrets:
+      SLACK_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}   # prod requires manual approval (configured in GitHub)
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false              # never cancel a deployment half way
+    env:
+      CLUSTER_NAME: cloudshop
+      AWS_REGION: ap-south-1
+      NAMESPACE: cloudshop-${{ inputs.environment }}
+      TAG: ${{ inputs.tag }}
+      REPLICAS: ${{ inputs.replicas }}
+      INGRESS_CIDRS: ${{ vars.INGRESS_CIDRS }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Check required settings
+        env:
+          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          [ -n "$ROLE" ] || { echo "::error::Repository variable AWS_DEPLOY_ROLE_ARN is not set"; exit 1; }
+          [ -n "$INGRESS_CIDRS" ] || { echo "::error::Repository variable INGRESS_CIDRS is not set (e.g. 203.0.113.10/32)"; exit 1; }
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Connect to the cluster
+        run: |
+          aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+          kubectl get nodes
+
+      - name: Helm deploy
+        run: |
+          helm upgrade --install cloudshop ./kubernetes/helm/cloudshop \
+            --namespace "$NAMESPACE" --create-namespace \
+            --set image.tag="$TAG" \
+            --set backend.replicas="$REPLICAS" \
+            --set frontend.replicas="$REPLICAS" \
+            --set-string "ingress.inboundCidrs=${INGRESS_CIDRS//,/\\,}" \
+            --atomic --wait --timeout 5m
+
+      - name: Smoke test (inside the cluster)
+        run: |
+          kubectl -n "$NAMESPACE" run "smoke-${GITHUB_RUN_ID}" --rm -i --restart=Never \
+            --image=public.ecr.aws/docker/library/busybox:stable -- sh -c '
+              set -e
+              wget -qO- -T 5 http://backend:8000/health; echo
+              wget -qO- -T 5 http://backend:8000/api/products; echo
+              wget -qO- -T 5 http://frontend:8080/healthz; echo
+            '
+
+      - name: Find the load balancer address
+        id: alb
+        run: |
+          HOST=""
+          for i in $(seq 1 18); do
+            HOST=$(kubectl -n "$NAMESPACE" get ingress cloudshop -o jsonpath='{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null || true)
+            [ -n "$HOST" ] && break
+            sleep 10
+          done
+          echo "host=${HOST:-pending}" >> "$GITHUB_OUTPUT"
+
+      - name: Debug info on failure
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods,ingress || true
+          kubectl -n "$NAMESPACE" describe pods | tail -60 || true
+
+      - name: Notify Slack
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          ALB_HOST: ${{ steps.alb.outputs.host }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then echo "No Slack webhook configured; skipping"; exit 0; fi
+          case "$STATUS" in
+            success)   icon=":white_check_mark:" ;;
+            cancelled) icon=":no_entry_sign:" ;;
+            *)         icon=":x:" ;;
+          esac
+          text="$icon CloudShop deploy to *$ENVIRONMENT*: *$STATUS*
+          image tag: \`$TAG\` | triggered by: $ACTOR
+          ${ALB_HOST:+URL: http://$ALB_HOST}
+          <$RUN_URL|View run>"
+          payload=$(jq -n --arg text "$text" '{text: $text}')
+          curl -sS -X POST -H 'Content-type: application/json' --data "$payload" "$SLACK_WEBHOOK_URL" > /dev/null
